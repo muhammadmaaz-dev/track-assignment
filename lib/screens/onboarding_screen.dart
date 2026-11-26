@@ -3,11 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:assignment_tracker/screens/main_screen.dart';
 import 'package:assignment_tracker/services/appwrite.dart';
 import 'package:assignment_tracker/services/kato_silent_user_service.dart';
+import 'package:assignment_tracker/services/notification_helper.dart';
 import 'package:assignment_tracker/theme/constants.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -30,11 +30,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool('has_seen_onboarding', true);
 
-        final bool isAllowed =
-            await AwesomeNotifications().isNotificationAllowed();
-        if (!isAllowed) {
-          await AwesomeNotifications().requestPermissionToSendNotifications();
-        }
+        await NotificationHelper.requestNotificationPermissions();
       } catch (e) {
         if (kDebugMode) {
           debugPrint('Error in onboarding background tasks: $e');
@@ -60,43 +56,49 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24.w),
-          child: Column(
-            children: [
-              const Spacer(flex: 1),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: EdgeInsets.symmetric(horizontal: 24.w),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(
+                  child: Column(
+                    children: [
+                      SizedBox(height: 16.h),
+                      const Spacer(flex: 1),
 
-              // App Icon with Rounded Corners and Subtle Glow
-              Center(
-                child: Container(
-                  width: 96.w,
-                  height: 96.w,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(26.r),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.15),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        blurRadius: 24,
-                        spreadRadius: 2,
-                        offset: const Offset(0, 8),
+                      // App Icon with Rounded Corners and Subtle Glow
+                      Center(
+                        child: Container(
+                          width: 96.w,
+                          height: 96.w,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(26.r),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.15),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                blurRadius: 24,
+                                spreadRadius: 2,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(24.r),
+                            child: Image.asset(
+                              'assets/images/app_icon.png',
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        ),
                       ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24.r),
-                    child: Image.asset(
-                      'assets/images/app_icon.png',
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: 20.h),
+                      SizedBox(height: 20.h),
 
               // App Name & Tagline
               Text(
@@ -226,8 +228,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
 
               SizedBox(height: 16.h),
-            ],
-          ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

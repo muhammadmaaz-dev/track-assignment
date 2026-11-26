@@ -14,4 +14,5 @@ class AppColors {
   // Text & Accents
   static const Color primaryText = Color(0xFFFFFFFF); // White
   static const Color mutedText = Color(0xFF8E8E93); // Gray for subtitles/dates
+  static const Color accent = Color(0xFF0A84FF); // Theme blue
 }

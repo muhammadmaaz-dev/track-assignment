@@ -17,9 +17,11 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.xevonlabs.kato"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "27.0.12077973"
+    buildToolsVersion = "35.0.0"
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -40,18 +42,48 @@ android {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias")
             keyPassword = keystoreProperties.getProperty("keyPassword")
-            storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
+            storeFile = keystoreProperties.getProperty("storeFile")?.let {
+                val f = file(it)
+                if (f.exists()) f else rootProject.file(it)
+            }
             storePassword = keystoreProperties.getProperty("storePassword")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+
+// Copy final APK/AAB outputs back to <projectRoot>/build/app/outputs so
+// `flutter run` and `flutter build` always find them at the expected path.
+val flutterOutputsDir = rootProject.projectDir.parentFile.resolve("build/app/outputs")
+tasks.matching {
+    it.name.startsWith("assemble") || it.name.startsWith("bundle")
+}.configureEach {
+    doLast {
+        val srcOutputs = project.layout.buildDirectory.dir("outputs").get().asFile
+        if (srcOutputs.exists()) {
+            srcOutputs.copyRecursively(flutterOutputsDir, overwrite = true)
+        }
+    }
+}
+
+// Keep cleanMerge disabled as an extra safeguard on Windows.
+tasks.matching { it.name.startsWith("cleanMerge") }.configureEach {
+    enabled = false
 }

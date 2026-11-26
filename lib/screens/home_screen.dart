@@ -5,13 +5,19 @@ import 'package:flutter/cupertino.dart';
 import 'package:cupertino_modal_sheet/cupertino_modal_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/task_model.dart';
+import '../providers/billing_provider.dart';
 import '../providers/home_tasks_provider.dart';
 import '../widgets/task_widgets.dart';
+import '../services/ad_service.dart';
 import '../services/db_helper.dart';
 import '../services/app_update_and_review_service.dart';
+import '../theme/constants.dart';
 import 'new_task_sheet.dart';
+import 'paywall_screen.dart';
 import 'task_detail_screen.dart';
+import 'setting_screen.dart';
 import 'dart:async';
+import 'package:expressive_snack/expressive_snack.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -62,14 +68,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _openNewTaskSheet() async {
     HapticFeedback.lightImpact();
-    final Task? newTask = await showCupertinoModalSheet<Task>(
-      context: context,
-      builder: (context) => const NewTaskSheet(),
-    );
+    await AdService.instance.showInterstitialAd(
+      respectCooldown: false,
+      onComplete: () async {
+        if (!mounted) return;
+        final Task? newTask = await showCupertinoModalSheet<Task>(
+          context: context,
+          builder: (context) => const NewTaskSheet(),
+        );
 
-    if (newTask != null) {
-      await ref.read(homeTasksControllerProvider.notifier).addTask(newTask);
-    }
+        if (newTask != null) {
+          await ref.read(homeTasksControllerProvider.notifier).addTask(newTask);
+        }
+      },
+    );
   }
 
   Future<bool> _confirmDelete(Task task) async {
@@ -106,24 +118,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   Future<void> _deleteTaskWithUndo(Task task) async {
-    final messenger = ScaffoldMessenger.of(context);
     await ref.read(homeTasksControllerProvider.notifier).deleteTask(task);
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Task deleted'),
-        backgroundColor: const Color(0xFF1E1E1E),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Undo',
-          textColor: Colors.white,
-          onPressed: () {
-            DatabaseHelper.instance.restoreTasks([task]);
-          },
-        ),
-      ),
-    );
+    if (mounted) {
+      showExpressiveSnack(
+        context: context,
+        message: 'Task deleted',
+        icon: Icons.delete_outline_rounded,
+        actionLabel: 'Undo',
+        onAction: () {
+          DatabaseHelper.instance.restoreTasks([task]);
+        },
+      );
+    }
   }
 
   Future<void> _completeTaskFromSwipe(Task task) async {
@@ -220,51 +226,108 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        elevation: 0,
+        centerTitle: false,
+        titleSpacing: 20.4.w,
+        title: Text(
+          'Today\'s Focus',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 28.sp,
+            fontWeight: FontWeight.bold,
+            letterSpacing: -0.5,
+            fontFamily: 'Nunito',
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: EdgeInsets.only(right: 10.w),
+            child: GestureDetector(
+              key: const Key('home_crown_button'),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                PaywallScreen.show(context);
+              },
+              child: Container(
+                padding: EdgeInsets.all(9.w),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      const Color(0xFF0A84FF).withValues(alpha: 0.24),
+                      const Color(0xFF0066FF).withValues(alpha: 0.14),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: const Color(0xFF0A84FF).withValues(alpha: 0.6),
+                    width: 1,
+                  ),
+                ),
+                child: Icon(
+                  Icons.workspace_premium_rounded,
+                  color: const Color(0xFF0A84FF),
+                  size: 19.sp,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.only(right: 20.4.w),
+            child: GestureDetector(
+              key: const Key('home_settings_button'),
+              onTap: () {
+                HapticFeedback.lightImpact();
+                Navigator.push(
+                  context,
+                  CupertinoPageRoute(
+                    builder: (context) => const SettingScreen(),
+                  ),
+                );
+              },
+              child: Container(
+                padding: EdgeInsets.all(9.w),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1C1C1E),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                ),
+                child: Icon(
+                  CupertinoIcons.gear_alt_fill,
+                  color: Colors.white,
+                  size: 19.sp,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: Padding(
-        padding: EdgeInsets.only(bottom: 88.h),
+        padding: EdgeInsets.only(
+          bottom: ref.watch(proStatusProvider) ? 88.h : 144.h,
+        ),
         child: FloatingActionButton(
           onPressed: _openNewTaskSheet,
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.accent,
+          foregroundColor: Colors.white,
           shape: const CircleBorder(),
-          child: Icon(Icons.add, color: Colors.black),
+          child: const Icon(Icons.add, color: Colors.white),
         ),
       ),
-      body: SafeArea(
-        child: isLoading
-            ? const SizedBox.shrink()
-            : SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 20.4.w,
-                  vertical: 13.6.h,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Today\'s Focus',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 32.sp,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        Text(
-                          '${todaysFocusTasks.length} TASKS',
-                          style: TextStyle(
-                            color: Colors.grey.shade400,
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 1.0,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 24.h),
-                    if (todaysFocusTasks.isEmpty)
+      body: isLoading
+          ? const SizedBox.shrink()
+          : SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20.4.w, 8.h, 20.4.w, 88.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (todaysFocusTasks.isEmpty)
                       Padding(
                         padding: EdgeInsets.symmetric(vertical: 24.h),
                         child: const EmptyState(
@@ -281,16 +344,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         itemBuilder: (context, index) {
                           final bool isTopTask = index == 0;
                           final Task originalTask = todaysFocusTasks[index];
-
-                          final Task displayTask = Task(
-                            id: originalTask.id,
-                            title: originalTask.title,
-                            type: originalTask.type,
-                            dueDate: originalTask.dueDate,
-                            timeString: originalTask.timeString,
+                          final Task displayTask = originalTask.copyWith(
                             isHighPriority: isTopTask,
-                            description: originalTask.description,
-                            marks: originalTask.marks,
                           );
 
                           return Dismissible(
@@ -406,7 +461,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ],
                 ),
               ),
-      ),
     );
   }
 }

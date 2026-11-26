@@ -3,8 +3,10 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  audioplayers_linux
   awesome_notifications
   desktop_webview_window
+  file_selector_linux
   url_launcher_linux
   window_to_front
 )

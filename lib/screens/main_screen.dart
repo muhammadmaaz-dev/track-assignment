@@ -1,7 +1,10 @@
+import 'package:assignment_tracker/screens/dock_screen.dart';
 import 'package:assignment_tracker/screens/history_screen.dart';
 import 'package:assignment_tracker/screens/home_screen.dart';
-import 'package:assignment_tracker/screens/setting_screen.dart';
+import 'package:assignment_tracker/screens/pomodoro_screen.dart';
 import 'package:assignment_tracker/theme/constants.dart';
+import 'package:assignment_tracker/widgets/ad_banner_widget.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:telegram_nav_bar/telegram_nav_bar.dart';
@@ -16,10 +19,19 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
 
-  final List<Widget> _screens = [
+  List<Widget> get _screens => [
     const HomeScreen(),
+    const PomodoroScreen(),
+    DockScreen(
+      onSelectTab: (index) {
+        if (index >= 0 && index < 4) {
+          setState(() {
+            _currentIndex = index;
+          });
+        }
+      },
+    ),
     const HistoryScreen(),
-    const SettingScreen(),
   ];
 
   @override
@@ -40,32 +52,43 @@ class _MainScreenState extends State<MainScreen> {
         backgroundColor: AppColors.background,
         extendBody: true,
         body: IndexedStack(index: _currentIndex, children: _screens),
-        bottomNavigationBar: TelegramNavBar(
-          margin: const EdgeInsets.fromLTRB(14.0, 0, 14.0, 7.0),
-          borderRadius: BorderRadius.circular(27.0),
-          showTopDivider: false,
-          currentIndex: _currentIndex,
-          onTap: (index) {
-            HapticFeedback.lightImpact();
-            setState(() {
-              _currentIndex = index;
-            });
-          },
-          items: const [
-            TelegramNavItem(
-              icon: Icons.home_outlined,
-              activeIcon: Icons.home,
-              label: 'Home',
-            ),
-            TelegramNavItem(
-              icon: Icons.history_toggle_off,
-              activeIcon: Icons.history_sharp,
-              label: 'History',
-            ),
-            TelegramNavItem(
-              icon: Icons.settings_outlined,
-              activeIcon: Icons.settings,
-              label: 'Settings',
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AdBannerWidget(),
+            TelegramNavBar(
+              margin: const EdgeInsets.fromLTRB(14.0, 0, 14.0, 7.0),
+              borderRadius: BorderRadius.circular(27.0),
+              showTopDivider: false,
+              currentIndex: _currentIndex,
+              onTap: (index) {
+                HapticFeedback.lightImpact();
+                setState(() {
+                  _currentIndex = index;
+                });
+              },
+              items: const [
+                TelegramNavItem(
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home,
+                  label: 'Home',
+                ),
+                TelegramNavItem(
+                  icon: Icons.timer_outlined,
+                  activeIcon: Icons.timer,
+                  label: 'Pomodoro',
+                ),
+                TelegramNavItem(
+                  icon: CupertinoIcons.square_grid_2x2,
+                  activeIcon: CupertinoIcons.square_grid_2x2_fill,
+                  label: 'Dock',
+                ),
+                TelegramNavItem(
+                  icon: Icons.history_toggle_off,
+                  activeIcon: Icons.history_sharp,
+                  label: 'History',
+                ),
+              ],
             ),
           ],
         ),

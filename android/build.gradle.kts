@@ -5,9 +5,13 @@ allprojects {
     }
 }
 
+// Keep Gradle build intermediates outside OneDrive so OneDrive sync never
+// creates ReparsePoint placeholders or locks files during builds.
+val localAppData: String = System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir")
+val projectBuildKey: String = rootProject.projectDir.parentFile.name
 val newBuildDir: Directory =
     rootProject.layout.buildDirectory
-        .dir("../../build")
+        .dir("$localAppData/flutter_builds/$projectBuildKey")
         .get()
 rootProject.layout.buildDirectory.value(newBuildDir)
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:intl/intl.dart';
+import 'package:expressive_snack/expressive_snack.dart';
 import '../models/task_model.dart';
 import '../widgets/task_widgets.dart';
 import 'task_detail_screen.dart';
@@ -80,11 +81,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (tasksToDelete.isEmpty) return;
 
     HapticFeedback.mediumImpact();
-    final messenger = ScaffoldMessenger.of(context);
 
     showDialog(
       context: context,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return AlertDialog(
           backgroundColor: const Color(0xFF1E1E1E),
           title: Text(
@@ -99,32 +99,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: Text('Cancel', style: TextStyle(color: Colors.grey)),
             ),
             TextButton(
               onPressed: () async {
                 HapticFeedback.heavyImpact();
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
                 await DatabaseHelper.instance.deleteTasks(
                   tasksToDelete.map((t) => t.id).toList(),
                 );
                 if (!mounted) return;
-                messenger.hideCurrentSnackBar();
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: const Text('History cleared'),
-                    backgroundColor: const Color(0xFF1E1E1E),
-                    behavior: SnackBarBehavior.floating,
-                    duration: const Duration(seconds: 5),
-                    action: SnackBarAction(
-                      label: 'Undo',
-                      textColor: Colors.white,
-                      onPressed: () {
-                        DatabaseHelper.instance.restoreTasks(tasksToDelete);
-                      },
-                    ),
-                  ),
+                showExpressiveSnack(
+                  context: context,
+                  message: 'History cleared',
+                  icon: Icons.delete_sweep_rounded,
+                  actionLabel: 'Undo',
+                  onAction: () {
+                    DatabaseHelper.instance.restoreTasks(tasksToDelete);
+                  },
                 );
               },
               child: Text('Delete', style: TextStyle(color: Colors.red)),
@@ -182,24 +175,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Future<void> _deleteTaskWithUndo(Task task) async {
-    final messenger = ScaffoldMessenger.of(context);
     await DatabaseHelper.instance.deleteTask(task.id);
     if (!mounted) return;
-    messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text('Task deleted'),
-        backgroundColor: const Color(0xFF1E1E1E),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Undo',
-          textColor: Colors.white,
-          onPressed: () {
-            DatabaseHelper.instance.restoreTasks([task]);
-          },
-        ),
-      ),
+    showExpressiveSnack(
+      context: context,
+      message: 'Task deleted',
+      icon: Icons.delete_outline_rounded,
+      actionLabel: 'Undo',
+      onAction: () {
+        DatabaseHelper.instance.restoreTasks([task]);
+      },
     );
   }
 
@@ -271,13 +256,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
       appBar: AppBar(
         backgroundColor: Colors.black,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
+        titleSpacing: 20.w,
         title: Text(
           'History',
           style: TextStyle(
             color: Colors.white,
+            fontSize: 28.sp,
             fontWeight: FontWeight.bold,
-            letterSpacing: 1.5,
+            letterSpacing: -0.5,
+            fontFamily: 'Nunito',
           ),
         ),
         automaticallyImplyLeading: false,

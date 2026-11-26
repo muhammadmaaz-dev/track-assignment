@@ -22,6 +22,7 @@ class AppTheme {
         surface: AppColors.surface, // Dark gray for cards/dialogs
         onSurface: AppColors.primaryText, // White text on top of cards
         onSurfaceVariant: AppColors.mutedText, // Muted text on top of cards
+        inversePrimary: AppColors.accent, // Electric blue for expressive snack chips & actions
       ),
     );
 

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:assignment_tracker/theme/constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:expressive_snack/expressive_snack.dart';
 
 class MarksSettingScreen extends StatefulWidget {
   const MarksSettingScreen({super.key});
@@ -46,12 +47,10 @@ class _MarksSettingScreenState extends State<MarksSettingScreen> {
     );
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Marks saved successfully!'),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-        ),
+      showExpressiveSnack(
+        context: context,
+        message: 'Marks saved successfully!',
+        icon: Icons.check_circle_rounded,
       );
       Navigator.pop(context);
     }

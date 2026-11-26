@@ -10,6 +10,7 @@ class Task {
   final List<String> reminders;
   final List<String>? attachmentPaths;
   final double? marks;
+  final bool isAlarm;
 
   Task({
     required this.id,
@@ -23,6 +24,7 @@ class Task {
     this.reminders = const [],
     this.attachmentPaths,
     this.marks,
+    this.isAlarm = false,
   });
 
   Task copyWith({
@@ -37,6 +39,7 @@ class Task {
     List<String>? reminders,
     List<String>? attachmentPaths,
     double? marks,
+    bool? isAlarm,
   }) {
     return Task(
       id: id ?? this.id,
@@ -50,6 +53,7 @@ class Task {
       reminders: reminders ?? this.reminders,
       attachmentPaths: attachmentPaths ?? this.attachmentPaths,
       marks: marks ?? this.marks,
+      isAlarm: isAlarm ?? this.isAlarm,
     );
   }
 
@@ -66,6 +70,7 @@ class Task {
       'reminders': reminders.join(','),
       'attachmentPaths': attachmentPaths?.join(','),
       'marks': marks,
+      'isAlarm': isAlarm ? 1 : 0,
     };
   }
 
@@ -89,6 +94,7 @@ class Task {
           ? map['attachmentPaths'].toString().split(',')
           : [],
       marks: map['marks'] != null ? (map['marks'] as num).toDouble() : null,
+      isAlarm: map['isAlarm'] == 1,
     );
   }
 }

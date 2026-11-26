@@ -29,7 +29,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: _createDB,
       onUpgrade: _onUpgrade,
     );
@@ -48,7 +48,8 @@ class DatabaseHelper {
         isCompleted INTEGER NOT NULL,
         reminders TEXT,
         attachmentPaths TEXT,
-        marks REAL
+        marks REAL,
+        isAlarm INTEGER NOT NULL DEFAULT 0
       )
     ''');
   }
@@ -57,7 +58,21 @@ class DatabaseHelper {
     // v2 introduced per-task marks/weightage. Add the column without dropping
     // existing rows so previously saved tasks are preserved.
     if (oldVersion < 2) {
-      await db.execute('ALTER TABLE tasks ADD COLUMN marks REAL');
+      try {
+        await db.execute('ALTER TABLE tasks ADD COLUMN marks REAL');
+      } catch (e) {
+        if (kDebugMode) debugPrint('DB upgrade v2 note: $e');
+      }
+    }
+    // v3 introduced premium persistent alarm-style reminders.
+    if (oldVersion < 3) {
+      try {
+        await db.execute(
+          'ALTER TABLE tasks ADD COLUMN isAlarm INTEGER NOT NULL DEFAULT 0',
+        );
+      } catch (e) {
+        if (kDebugMode) debugPrint('DB upgrade v3 note: $e');
+      }
     }
   }
 
@@ -73,9 +88,16 @@ class DatabaseHelper {
   }
 
   Future<List<Task>> getAllTasks() async {
-    final db = await instance.database;
-    final result = await db.query('tasks');
-    return result.map((map) => Task.fromMap(map)).toList();
+    try {
+      final db = await instance.database;
+      final result = await db.query('tasks');
+      return result.map((map) => Task.fromMap(map)).toList();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('DatabaseHelper: Error in getAllTasks: $e');
+      }
+      return [];
+    }
   }
 
   Future<int> updateTask(Task task) async {

@@ -10,8 +10,9 @@ import 'package:assignment_tracker/theme/constants.dart';
 import 'package:cupertino_calendar_picker/cupertino_calendar_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:fluttertoast/fluttertoast.dart';
+import 'package:expressive_snack/expressive_snack.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:assignment_tracker/services/notification_helper.dart';
 
 class NewTaskSheet extends StatefulWidget {
   final Task? taskToEdit;
@@ -43,18 +44,19 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
   List<String> _selectedReminders = [];
 
   List<String> _attachmentPaths = [];
+  bool _isAlarmEnabled = false;
 
   final List<String> _reminderOptions = [
     '5 min before',
     '10 min before',
-    '20 min before',
-    '40 min before',
+    '15 min before',
+    '30 min before',
     '1 hour before',
     '2 hours before',
     '4 hours before',
-    '8 hours before',
-    '16 hours before',
     '1 day before',
+    '2 days before',
+    '1 week before',
   ];
 
   @override
@@ -86,6 +88,7 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
         marks.text = _formatMarks(t.marks!);
         _marksManuallyEdited = true;
       }
+      _isAlarmEnabled = t.isAlarm;
     }
 
     _loadConfiguredMarks();
@@ -187,23 +190,38 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
       mode: CupertinoCalendarMode.dateTime,
     );
 
+    if (!mounted) return;
     if (picked != null) {
+      final newDueDate = picked.isBefore(stableCurrentTime)
+          ? stableCurrentTime
+          : picked;
+
       if (picked.isBefore(stableCurrentTime)) {
-        setState(() {
-          _selectedDateTime = stableCurrentTime;
-        });
-        Fluttertoast.showToast(
-          msg: 'Cannot select a past time. Adjusted to current time.',
-          toastLength: Toast.LENGTH_SHORT,
-          gravity: ToastGravity.BOTTOM,
-          backgroundColor: Colors.redAccent,
-          textColor: Colors.white,
+        showExpressiveSnack(
+          context: context,
+          message: 'Cannot select a past time. Adjusted to current time.',
+          icon: Icons.access_time_rounded,
         );
-      } else {
-        setState(() {
-          _selectedDateTime = picked;
-        });
       }
+
+      setState(() {
+        _selectedDateTime = newDueDate;
+        final initialReminderCount = _selectedReminders.length;
+        _selectedReminders.removeWhere((reminder) {
+          final reminderTime = NotificationHelper.calculateReminderTime(
+            newDueDate,
+            reminder,
+          );
+          return reminderTime == null || !reminderTime.isAfter(DateTime.now());
+        });
+        if (_selectedReminders.length < initialReminderCount) {
+          showExpressiveSnack(
+            context: context,
+            message: 'Removed reminders that would trigger in the past.',
+            icon: Icons.notifications_off_rounded,
+          );
+        }
+      });
     }
   }
 
@@ -240,46 +258,30 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
                         String chosenOption =
                             _reminderOptions[tempSelectedIndex];
 
-                        Duration requiredDuration = Duration.zero;
-                        if (chosenOption.contains('min')) {
-                          requiredDuration = Duration(
-                            minutes: int.parse(chosenOption.split(' ').first),
-                          );
-                        } else if (chosenOption.contains('hour')) {
-                          requiredDuration = Duration(
-                            hours: int.parse(chosenOption.split(' ').first),
-                          );
-                        } else if (chosenOption.contains('day')) {
-                          requiredDuration = Duration(
-                            days: int.parse(chosenOption.split(' ').first),
-                          );
-                        }
+                        final DateTime? reminderTime =
+                            NotificationHelper.calculateReminderTime(
+                              _selectedDateTime,
+                              chosenOption,
+                            );
 
-                        Duration timeUntilDue = _selectedDateTime.difference(
-                          DateTime.now(),
-                        );
-
-                        if (timeUntilDue <= requiredDuration) {
+                        if (reminderTime == null ||
+                            !reminderTime.isAfter(DateTime.now())) {
                           Navigator.pop(context);
-                          Fluttertoast.showToast(
-                            msg:
+                          showExpressiveSnack(
+                            context: context,
+                            message:
                                 'Task is due in less than ${chosenOption.replaceAll(' before', '')}.',
-                            toastLength: Toast.LENGTH_SHORT,
-                            gravity: ToastGravity.BOTTOM,
-                            backgroundColor: Colors.redAccent,
-                            textColor: Colors.white,
+                            icon: Icons.schedule_rounded,
                           );
                         } else {
                           setState(() {
                             if (!_selectedReminders.contains(chosenOption)) {
                               _selectedReminders.add(chosenOption);
                             } else {
-                              Fluttertoast.showToast(
-                                msg: 'Reminder already added!',
-                                toastLength: Toast.LENGTH_SHORT,
-                                gravity: ToastGravity.BOTTOM,
-                                backgroundColor: Colors.orange,
-                                textColor: Colors.white,
+                              showExpressiveSnack(
+                                context: context,
+                                message: 'Reminder already added!',
+                                icon: Icons.info_outline_rounded,
                               );
                             }
                           });
@@ -334,7 +336,7 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
           tween: Tween(begin: 0.0, end: 1.0),
           duration: const Duration(milliseconds: 320),
           curve: Curves.easeOutCubic,
-          builder: (context, value, child) {
+          builder: (_, value, child) {
             return Opacity(
               opacity: value.clamp(0.0, 1.0),
               child: Transform.translate(
@@ -669,6 +671,90 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
                       Divider(color: Colors.white.withValues(alpha: 0.1), height: 1),
                       SizedBox(height: 24.h),
 
+                      // Kato Pro: Looping Alarm Mode Toggle
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(24.r),
+                          border: Border.all(
+                            color: _isAlarmEnabled
+                                ? const Color(0xFF0A84FF).withValues(alpha: 0.6)
+                                : const Color(0xFF2C2C2E),
+                            width: 1.2,
+                          ),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16.w,
+                          vertical: 14.h,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: EdgeInsets.all(8.w),
+                              decoration: BoxDecoration(
+                                color: _isAlarmEnabled
+                                    ? const Color(0xFF0A84FF).withValues(alpha: 0.2)
+                                    : Colors.black,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: _isAlarmEnabled
+                                      ? const Color(0xFF0A84FF)
+                                      : Colors.white.withValues(alpha: 0.1),
+                                ),
+                              ),
+                              child: Icon(
+                                CupertinoIcons.alarm_fill,
+                                color: _isAlarmEnabled
+                                    ? const Color(0xFF0A84FF)
+                                    : Colors.white70,
+                                size: 18.sp,
+                              ),
+                            ),
+                            SizedBox(width: 14.w),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'Alarm Ringing Mode',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15.sp,
+                                          fontWeight: FontWeight.w700,
+                                          fontFamily: 'Nunito',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(height: 2.h),
+                                  Text(
+                                    _isAlarmEnabled
+                                        ? 'Continuous pleasant chime until dismissed'
+                                        : 'Standard visual/audio banner alert',
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 11.5.sp,
+                                      fontFamily: 'Nunito',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            CupertinoSwitch(
+                              value: _isAlarmEnabled,
+                              activeTrackColor: const Color(0xFF0A84FF),
+                              onChanged: (bool value) {
+                                HapticFeedback.lightImpact();
+                                setState(() => _isAlarmEnabled = value);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 24.h),
+
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -787,23 +873,19 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
                   child: ElevatedButton(
                     onPressed: () {
                       if (title.text.trim().isEmpty) {
-                        Fluttertoast.showToast(
-                          msg: 'Please enter a task title',
-                          toastLength: Toast.LENGTH_SHORT,
-                          gravity: ToastGravity.BOTTOM,
-                          backgroundColor: Colors.redAccent,
-                          textColor: Colors.white,
+                        showExpressiveSnack(
+                          context: context,
+                          message: 'Please enter a task title',
+                          icon: Icons.edit_note_rounded,
                         );
                         return;
                       }
 
                       if (_selectedDateTime.isBefore(DateTime.now())) {
-                        Fluttertoast.showToast(
-                          msg: 'Cannot save a task in the past.',
-                          toastLength: Toast.LENGTH_SHORT,
-                          gravity: ToastGravity.BOTTOM,
-                          backgroundColor: Colors.redAccent,
-                          textColor: Colors.white,
+                        showExpressiveSnack(
+                          context: context,
+                          message: 'Cannot save a task in the past.',
+                          icon: Icons.warning_amber_rounded,
                         );
                         return;
                       }
@@ -814,6 +896,15 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
                           ? null
                           : double.tryParse(marks.text.trim());
 
+                      // Clean up any reminders that may have expired while filling out the form
+                      final activeReminders = _selectedReminders.where((reminder) {
+                        final rTime = NotificationHelper.calculateReminderTime(
+                          _selectedDateTime,
+                          reminder,
+                        );
+                        return rTime != null && rTime.isAfter(DateTime.now());
+                      }).toList();
+
                       // If editing, use copyWith to preserve the ID and other original states
                       if (widget.taskToEdit != null) {
                         userCreatedTask = widget.taskToEdit!.copyWith(
@@ -821,9 +912,10 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
                           type: _selectedType.toUpperCase(),
                           dueDate: _selectedDateTime,
                           description: description.text.trim(),
-                          reminders: _selectedReminders,
+                          reminders: activeReminders,
                           attachmentPaths: _attachmentPaths,
                           marks: parsedMarks,
+                          isAlarm: _isAlarmEnabled,
                         );
                       } else {
                         userCreatedTask = Task(
@@ -832,9 +924,10 @@ class _NewTaskSheetState extends State<NewTaskSheet> {
                           type: _selectedType.toUpperCase(),
                           dueDate: _selectedDateTime,
                           description: description.text.trim(),
-                          reminders: _selectedReminders,
+                          reminders: activeReminders,
                           attachmentPaths: _attachmentPaths,
                           marks: parsedMarks,
+                          isAlarm: _isAlarmEnabled,
                         );
                       }
 

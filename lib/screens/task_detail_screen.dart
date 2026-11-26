@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/task_model.dart';
 import 'package:intl/intl.dart';
+import 'package:expressive_snack/expressive_snack.dart';
 import '../services/db_helper.dart';
 import 'new_task_sheet.dart';
 
@@ -92,13 +94,10 @@ $aiPrompt''';
         await Clipboard.setData(ClipboardData(text: textToShare));
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Prompt copied to clipboard. You can paste it if the app only reads the file!',
-              ),
-              behavior: SnackBarBehavior.floating,
-            ),
+          showExpressiveSnack(
+            context: context,
+            message: 'Prompt copied to clipboard. You can paste it in AI tools!',
+            icon: Icons.copy_rounded,
           );
         }
 
@@ -122,13 +121,10 @@ $aiPrompt''';
         } else {
           // Provide fallback warning if OS auto-deleted the temp file since creation
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Attachments expired or missing on this device. Just sending text prompt.',
-                ),
-                backgroundColor: Colors.orange,
-              ),
+            showExpressiveSnack(
+              context: context,
+              message: 'Attachments missing on device. Sending prompt text.',
+              icon: Icons.warning_amber_rounded,
             );
           }
           await SharePlus.instance.share(ShareParams(text: textToShare));
@@ -281,6 +277,42 @@ $aiPrompt''';
                       letterSpacing: 1.0,
                     ),
                   ),
+                if (currentTask.isAlarm) ...[
+                  SizedBox(width: 10.w),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8.w,
+                      vertical: 4.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF0A84FF).withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(20.r),
+                      border: Border.all(
+                        color: const Color(0xFF0A84FF).withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.alarm_fill,
+                          color: const Color(0xFF0A84FF),
+                          size: 10.sp,
+                        ),
+                        SizedBox(width: 4.w),
+                        Text(
+                          'PRO ALARM',
+                          style: TextStyle(
+                            color: const Color(0xFF0A84FF),
+                            fontSize: 9.sp,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
             SizedBox(height: 16.h),
@@ -549,6 +581,99 @@ $aiPrompt''';
                   height: 1.6,
                 ),
               ),
+            ),
+            SizedBox(height: 32.h),
+
+            // Reminders Section
+            Text(
+              'Reminders',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20.sp,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 16.h),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(20.w),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(24.r),
+              ),
+              child: (currentTask.reminders.isEmpty)
+                  ? Row(
+                      children: [
+                        Icon(
+                          Icons.notifications_off_outlined,
+                          color: Colors.white.withValues(alpha: 0.4),
+                          size: 20.sp,
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          child: Text(
+                            'No early reminders configured (deadline alert only).',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                              fontSize: 13.sp,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: currentTask.reminders.map((reminder) {
+                        return Padding(
+                          padding: EdgeInsets.symmetric(vertical: 6.h),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: EdgeInsets.all(6.w),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.alarm,
+                                  color: Colors.white,
+                                  size: 16.sp,
+                                ),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: Text(
+                                  reminder,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 8.w,
+                                  vertical: 4.h,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                                child: Text(
+                                  'Active',
+                                  style: TextStyle(
+                                    color: Colors.greenAccent,
+                                    fontSize: 11.sp,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
             ),
             SizedBox(height: 32.h),
 
