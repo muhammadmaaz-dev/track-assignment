@@ -5,6 +5,7 @@ import 'package:assignment_tracker/services/ad_service.dart';
 import 'package:assignment_tracker/services/appwrite.dart';
 import 'package:assignment_tracker/services/billing_service.dart';
 import 'package:assignment_tracker/services/kato_silent_user_service.dart';
+import 'package:assignment_tracker/services/native_alarm_service.dart';
 import 'package:assignment_tracker/services/notification_helper.dart';
 import 'package:assignment_tracker/services/premium_service.dart';
 import 'package:assignment_tracker/theme/app_theme.dart';
@@ -64,9 +65,12 @@ void main() async {
     child: MyApp(hasSeenOnboarding: hasSeenOnboarding),
   ));
 
-  // If the app was cold-launched by an alarm notification, open RingingScreen.
+  // If the app was cold-launched by a native alarm FullScreenIntent or
+  // AwesomeNotifications alarm, open RingingScreen immediately.
   WidgetsBinding.instance.addPostFrameCallback((_) async {
     try {
+      await NativeAlarmService.instance.checkPendingAlarmLaunch();
+
       final initialAction =
           await AwesomeNotifications().getInitialNotificationAction();
       final payload = initialAction?.payload ?? {};

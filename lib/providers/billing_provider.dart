@@ -132,6 +132,11 @@ class BillingNotifier extends Notifier<BillingState> {
   void clearMessages() {
     state = state.copyWith(clearError: true, clearStatus: true);
   }
+
+  /// Debug-only helper to consume & reset `kato_premium` on a test device.
+  Future<String> debugConsumeProPurchase() {
+    return _billingService.debugConsumeProPurchase();
+  }
 }
 
 /// Full billing state & actions provider.

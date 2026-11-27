@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,8 +8,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:assignment_tracker/providers/billing_provider.dart';
 import 'package:assignment_tracker/providers/pomodoro_provider.dart';
-import 'package:assignment_tracker/services/appwrite.dart' as appwrite_cfg;
-import 'package:assignment_tracker/services/kato_silent_user_service.dart';
 import 'package:assignment_tracker/services/notification_helper.dart';
 import 'package:assignment_tracker/theme/constants.dart';
 import 'package:assignment_tracker/screens/marks_setting_screen.dart';
@@ -28,7 +27,6 @@ class _SettingScreenState extends ConsumerState<SettingScreen> {
   bool _persistentAlarmEnabled = true;
   int _snoozeDurationMinutes = 10;
   String _appVersion = '';
-  bool _isPingingAppwrite = false;
 
   @override
   void initState() {
@@ -559,44 +557,6 @@ class _SettingScreenState extends ConsumerState<SettingScreen> {
           message: 'Could not launch link',
           icon: Icons.link_off_rounded,
         );
-      }
-    }
-  }
-
-  Future<void> _pingAppwrite() async {
-    if (_isPingingAppwrite) return;
-    HapticFeedback.lightImpact();
-    setState(() => _isPingingAppwrite = true);
-    try {
-      await appwrite_cfg.client.ping();
-      await KatoSilentUserService.instance.registerKatoUserSilently(
-        appwrite_cfg.databases,
-      );
-      if (!mounted) return;
-      final syncErr = KatoSilentUserService.instance.lastError;
-      if (syncErr != null) {
-        showExpressiveSnack(
-          context: context,
-          message: 'Ping OK, but DB error: $syncErr',
-          icon: Icons.warning_amber_rounded,
-        );
-      } else {
-        showExpressiveSnack(
-          context: context,
-          message: 'Appwrite connected & user synced!',
-          icon: CupertinoIcons.checkmark_seal_fill,
-        );
-      }
-    } catch (e) {
-      if (!mounted) return;
-      showExpressiveSnack(
-        context: context,
-        message: 'Appwrite ping failed: $e',
-        icon: Icons.error_outline_rounded,
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isPingingAppwrite = false);
       }
     }
   }
@@ -1247,33 +1207,35 @@ class _SettingScreenState extends ConsumerState<SettingScreen> {
                         'https://www.xevonlabs.dev/products/kato/terms',
                       ),
                     ),
-                    Divider(
-                      color: Colors.white.withValues(alpha: 0.05),
-                      height: 1,
-                    ),
-                    _buildSettingsRow(
-                      icon: CupertinoIcons.cloud_fill,
-                      iconColor: AppColors.accent,
-                      title: 'Verify Appwrite Connection',
-                      subtitle: 'Ping ${appwrite_cfg.appwriteProjectName} backend',
-                      trailing: _isPingingAppwrite
-                          ? SizedBox(
-                              width: 18.w,
-                              height: 18.w,
-                              child: const CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  AppColors.accent,
-                                ),
-                              ),
-                            )
-                          : Icon(
-                              Icons.chevron_right,
-                              color: AppColors.mutedText.withValues(alpha: 0.5),
-                              size: 20.sp,
-                            ),
-                      onTap: _isPingingAppwrite ? null : _pingAppwrite,
-                    ),
+                    if (kDebugMode) ...[
+                      Divider(
+                        color: Colors.white.withValues(alpha: 0.05),
+                        height: 1,
+                      ),
+                      _buildSettingsRow(
+                        icon: CupertinoIcons.trash_circle,
+                        iconColor: Colors.orangeAccent,
+                        title: 'Consume Test Purchase (Debug)',
+                        subtitle: 'Reset cached kato_premium for re-testing',
+                        trailing: Icon(
+                          Icons.chevron_right,
+                          color: AppColors.mutedText.withValues(alpha: 0.5),
+                          size: 20.sp,
+                        ),
+                        onTap: () async {
+                          HapticFeedback.lightImpact();
+                          final msg = await ref
+                              .read(billingProvider.notifier)
+                              .debugConsumeProPurchase();
+                          if (!context.mounted) return;
+                          showExpressiveSnack(
+                            context: context,
+                            message: msg,
+                            icon: CupertinoIcons.refresh_circled,
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),

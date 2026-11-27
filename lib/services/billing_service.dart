@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'premium_service.dart';
 
 /// Callback signature for billing state changes emitted by [BillingService].
@@ -70,6 +73,35 @@ class BillingService {
     }
   }
 
+  InAppPurchaseAndroidPlatformAddition? _getAndroidAddition() {
+    if (_iapOverride != null || kIsWeb || !Platform.isAndroid) return null;
+    try {
+      return _iap.getPlatformAddition<InAppPurchaseAndroidPlatformAddition>();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Strictly verifies that [purchase] represents an active, valid `kato_premium`
+  /// entitlement (not pending, unspecified, or missing verification token).
+  bool _isValidProPurchase(PurchaseDetails purchase) {
+    if (purchase.productID != kProProductId) return false;
+    if (purchase.status != PurchaseStatus.purchased &&
+        purchase.status != PurchaseStatus.restored) {
+      return false;
+    }
+    if (purchase.verificationData.serverVerificationData.trim().isEmpty) {
+      return false;
+    }
+    if (purchase is GooglePlayPurchaseDetails) {
+      if (purchase.billingClientPurchase.purchaseState !=
+          PurchaseStateWrapper.purchased) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// Initializes the billing client, attaches the [purchaseStream] listener
   /// immediately at startup, and queries product details for [kProProductId].
   Future<void> init({bool silentRestore = false}) async {
@@ -113,8 +145,8 @@ class BillingService {
       _isInitialized = true;
       await queryProProductDetails();
 
-      if (silentRestore && !PremiumService.instance.isPremium) {
-        await _iap.restorePurchases();
+      if (silentRestore) {
+        await _syncAndroidOrRestore(silent: true);
       }
     } catch (e) {
       if (kDebugMode) {
@@ -222,7 +254,8 @@ class BillingService {
     }
   }
 
-  /// Triggers Google Play purchase restoration for previously bought non-consumables.
+  /// Triggers Google Play purchase restoration and revokes local Pro status
+  /// if Google Play confirms `kato_premium` is no longer owned.
   Future<void> restorePurchases() async {
     _notify(isRestoring: true, errorMessage: null, statusMessage: null);
 
@@ -244,10 +277,69 @@ class BillingService {
         return;
       }
 
-      await _iap.restorePurchases();
+      await _syncAndroidOrRestore(silent: false);
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('BillingService: restorePurchases error: $e');
+      }
+      _notify(
+        isRestoring: false,
+        errorMessage: 'Restore failed. Please check your network connection.',
+      );
+    }
+  }
 
-      // If restorePurchases finishes and no restored entitlement arrived via
-      // purchaseStream, clear the restoring indicator gracefully.
+  Future<void> _syncAndroidOrRestore({required bool silent}) async {
+    final androidAddition = _getAndroidAddition();
+    if (androidAddition != null) {
+      final response = await androidAddition.queryPastPurchases();
+      if (response.error != null) {
+        if (!silent) {
+          _notify(
+            isRestoring: false,
+            errorMessage: 'Restore failed. Please check your network connection.',
+          );
+        }
+        return;
+      }
+
+      GooglePlayPurchaseDetails? validPro;
+      for (final p in response.pastPurchases) {
+        if (_isValidProPurchase(p)) {
+          validPro = p;
+          if (p.pendingCompletePurchase) {
+            try {
+              await _iap.completePurchase(p);
+            } catch (_) {}
+          }
+        }
+      }
+
+      if (validPro != null) {
+        await PremiumService.instance.setPremium(true);
+        _notify(
+          isRestoring: false,
+          isPro: true,
+          statusMessage:
+              silent ? null : 'Kato Pro Lifetime Access restored successfully.',
+        );
+      } else {
+        // Revoke local entitlement if Google Play no longer reports ownership
+        if (PremiumService.instance.isPremium) {
+          await PremiumService.instance.setPremium(false);
+        }
+        _notify(
+          isRestoring: false,
+          isPro: false,
+          statusMessage:
+              silent ? null : 'No previous purchases found for this account.',
+        );
+      }
+      return;
+    }
+
+    await _iap.restorePurchases();
+    if (!silent) {
       Future<void>.delayed(const Duration(seconds: 2), () {
         if (!PremiumService.instance.isPremium) {
           _notify(
@@ -258,14 +350,40 @@ class BillingService {
           _notify(isRestoring: false);
         }
       });
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('BillingService: restorePurchases error: $e');
+    }
+  }
+
+  /// Debug-only helper to consume a cached `kato_premium` test purchase on Android
+  /// and reset local Pro status so the purchase flow can be re-tested from scratch.
+  Future<String> debugConsumeProPurchase() async {
+    if (!kDebugMode) {
+      return 'Unavailable in release builds.';
+    }
+
+    await PremiumService.instance.setPremium(false);
+    _notify(isPro: false);
+
+    final androidAddition = _getAndroidAddition();
+    if (androidAddition == null) {
+      return 'Local Pro reset. (Google Play consume only runs on Android.)';
+    }
+
+    try {
+      final response = await androidAddition.queryPastPurchases();
+      final matches = response.pastPurchases
+          .where((p) => p.productID == kProProductId)
+          .toList();
+
+      if (matches.isEmpty) {
+        return 'No cached kato_premium purchase found; local Pro cleared.';
       }
-      _notify(
-        isRestoring: false,
-        errorMessage: 'Restore failed. Please check your network connection.',
-      );
+
+      for (final purchase in matches) {
+        await androidAddition.consumePurchase(purchase);
+      }
+      return 'Consumed kato_premium test purchase & reset Pro status.';
+    } catch (e) {
+      return 'Local Pro cleared; consume error: $e';
     }
   }
 
@@ -278,7 +396,7 @@ class BillingService {
 
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
-          if (purchase.productID == kProProductId) {
+          if (_isValidProPurchase(purchase)) {
             await PremiumService.instance.setPremium(true);
             _notify(
               isPending: false,
@@ -288,10 +406,16 @@ class BillingService {
                   ? 'Kato Pro Lifetime Access restored successfully.'
                   : 'Welcome to Kato Pro! Lifetime Access is now active.',
             );
+          } else if (purchase.productID == kProProductId) {
+            _notify(
+              isPending: false,
+              isRestoring: false,
+              errorMessage: 'Purchase could not be verified.',
+            );
           }
 
           // Critical: always complete pending purchases so Google Play does not
-          // automatically refund the transaction after 3 days.
+          // automatically refund the transaction after 3 days / 3 minutes in test.
           if (purchase.pendingCompletePurchase) {
             try {
               await _iap.completePurchase(purchase);

@@ -688,11 +688,18 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(21.w, 12.h, 21.w, 88.h),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(21.w, 12.h, 21.w, 88.h),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 100.h).clamp(0.0, double.infinity),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
               // Fixed Top Bar Header
               Align(
                 alignment: Alignment.centerLeft,
@@ -708,7 +715,7 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 ),
               ),
 
-              const Spacer(flex: 1),
+              SizedBox(height: 8.h),
 
               // Strict Mode Violation Alert Banner
               if (pomodoroState.strictViolationOccurred) ...[
@@ -791,10 +798,13 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                 ),
               ),
 
-              const Spacer(flex: 1),
+              SizedBox(height: 12.h),
 
-              // Circular Countdown Timer (smooth Ticker repaint with glow)
-              Center(
+              // Circular Countdown Timer & Quick Tweak Chips
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -953,10 +963,16 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   ],
                 ),
               ],
+                ],
+              ),
 
-              const Spacer(flex: 1),
+              SizedBox(height: 12.h),
 
-              // Timer Controls
+              // Timer Controls & Quick Pills
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Timer Controls
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -1118,8 +1134,10 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   ),
                 ],
               ),
+                ],
+              ),
 
-              const Spacer(flex: 1),
+              SizedBox(height: 12.h),
 
               // Daily Productivity Summary Pills
               Row(
@@ -1201,10 +1219,11 @@ class _PomodoroScreenState extends ConsumerState<PomodoroScreen> {
                   ),
                 ],
               ),
-
-              const Spacer(flex: 1),
             ],
           ),
+              ),
+            );
+          },
         ),
       ),
     );

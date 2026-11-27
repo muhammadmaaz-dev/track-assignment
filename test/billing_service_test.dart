@@ -287,4 +287,25 @@ void main() {
     // After purchase: crown badge disappears
     expect(find.byKey(const Key('home_crown_button')), findsNothing);
   });
+
+  test('Purchase with empty verificationData does not unlock Pro', () async {
+    await BillingService.instance.init();
+
+    final invalidPurchase = PurchaseDetails(
+      productID: BillingService.kProProductId,
+      verificationData: PurchaseVerificationData(
+        localVerificationData: '',
+        serverVerificationData: '',
+        source: 'google_play',
+      ),
+      transactionDate: '1700000000000',
+      status: PurchaseStatus.purchased,
+    )..pendingCompletePurchase = true;
+
+    fakeIap.controller.add([invalidPurchase]);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(PremiumService.instance.isPremium, isFalse);
+    expect(fakeIap.completeCalled, isTrue);
+  });
 }

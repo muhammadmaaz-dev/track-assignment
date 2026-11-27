@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:awesome_notifications/awesome_notifications.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:assignment_tracker/models/task_model.dart';
 import 'package:assignment_tracker/screens/ringing_screen.dart';
 import 'package:assignment_tracker/services/alarm_audio_service.dart';
 import 'package:assignment_tracker/services/db_helper.dart';
+import 'package:assignment_tracker/services/native_alarm_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class NotificationHelper {
@@ -123,6 +125,8 @@ class NotificationHelper {
         onNotificationDisplayedMethod: onNotificationDisplayedMethod,
         onDismissActionReceivedMethod: onDismissActionReceivedMethod,
       );
+
+      NativeAlarmService.instance.init();
     } catch (e) {
       if (kDebugMode) {
         debugPrint('NotificationHelper: Initialization failed: $e');
@@ -294,6 +298,18 @@ class NotificationHelper {
     final int baseId = getTaskBaseNotificationId(task.id);
     final int snoozeId = baseId + maxRemindersPerTask; // Top slot reserved for snooze
     final snoozeTime = DateTime.now().add(Duration(minutes: snoozeMins));
+
+    if (!kIsWeb && Platform.isAndroid) {
+      final scheduledNative = await NativeAlarmService.instance.scheduleAlarm(
+        id: snoozeId,
+        taskId: task.id,
+        title: 'Snoozed: ${task.title}',
+        reminderContext: 'Snoozed alarm ($formatted)',
+        triggerAt: snoozeTime,
+      );
+      if (scheduledNative) return;
+    }
+
     final String tz = await localTimeZone;
 
     await AwesomeNotifications().createNotification(
@@ -503,8 +519,10 @@ class NotificationHelper {
   static Future<void> cancelTaskNotificationsById(String taskId) async {
     final baseId = getTaskBaseNotificationId(taskId);
     await AwesomeNotifications().cancel(baseId);
+    await NativeAlarmService.instance.cancelAlarm(baseId);
     for (int i = 1; i <= maxRemindersPerTask; i++) {
       await AwesomeNotifications().cancel(baseId + i);
+      await NativeAlarmService.instance.cancelAlarm(baseId + i);
     }
   }
 
@@ -560,8 +578,17 @@ class NotificationHelper {
 
     // 1. Schedule Task Deadline Alarm
     if (task.dueDate.isAfter(now)) {
-      try {
-        await AwesomeNotifications().createNotification(
+      if (isAlarmMode && !kIsWeb && Platform.isAndroid) {
+        await NativeAlarmService.instance.scheduleAlarm(
+          id: baseId,
+          taskId: task.id,
+          title: task.title,
+          reminderContext: 'Deadline: Due Now',
+          triggerAt: task.dueDate,
+        );
+      } else {
+        try {
+          await AwesomeNotifications().createNotification(
           content: NotificationContent(
             id: baseId,
             channelKey: activeChannelKey,
@@ -625,6 +652,7 @@ class NotificationHelper {
           );
         }
       }
+      }
     }
 
     // 2. Schedule Configured Reminders (Up to maxRemindersPerTask)
@@ -640,8 +668,17 @@ class NotificationHelper {
       );
 
       if (reminderTime != null && reminderTime.isAfter(now)) {
-        try {
-          await AwesomeNotifications().createNotification(
+        if (isAlarmMode && !kIsWeb && Platform.isAndroid) {
+          await NativeAlarmService.instance.scheduleAlarm(
+            id: baseId + i + 1,
+            taskId: task.id,
+            title: task.title,
+            reminderContext: 'Reminder: $reminderString',
+            triggerAt: reminderTime,
+          );
+        } else {
+          try {
+            await AwesomeNotifications().createNotification(
             content: NotificationContent(
               id: baseId + i + 1,
               channelKey: activeChannelKey,
@@ -708,6 +745,7 @@ class NotificationHelper {
               'NotificationHelper: Error scheduling reminder "$reminderString" for ${task.id}: $e',
             );
           }
+        }
         }
       }
     }

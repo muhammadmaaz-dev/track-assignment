@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'native_alarm_service.dart';
 
 /// Service responsible for persistent, looping alarm audio playback.
 ///
@@ -31,7 +32,16 @@ class AlarmAudioService {
     required String taskId,
     String assetPath = 'audio/meow_meow_alarm.mp3',
   }) async {
-    // Stop any existing session first
+    // Stop any existing Flutter player first (without killing an active native
+    // foreground service if it's what woke us).
+    final nativeAlreadyRinging =
+        await NativeAlarmService.instance.isNativeAlarmRinging();
+    if (nativeAlreadyRinging) {
+      _activeTaskId = taskId;
+      isRingingNotifier.value = true;
+      return;
+    }
+
     await stopAlarm();
 
     _activeTaskId = taskId;
@@ -112,6 +122,8 @@ class AlarmAudioService {
 
     _activeTaskId = null;
     isRingingNotifier.value = false;
+
+    await NativeAlarmService.instance.stopAlarmService();
 
     final player = _player;
     _player = null;
