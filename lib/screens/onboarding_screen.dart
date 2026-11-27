@@ -18,6 +18,13 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Silently register user (name, country, joining_date, last_active) on landing
+    unawaited(KatoSilentUserService.instance.registerKatoUserSilently(databases));
+  }
+
   void _handleGetStarted() {
     HapticFeedback.mediumImpact();
 

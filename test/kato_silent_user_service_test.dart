@@ -21,8 +21,8 @@ void main() {
       expect(country.length == 2 && RegExp(r'^[A-Z]{2}$').hasMatch(country), isFalse);
 
       // Verify known mapping integrity
-      expect(KatoSilentUserService.databaseId, 'main');
-      expect(KatoSilentUserService.collectionId, 'kato_user_info');
+      expect(KatoSilentUserService.databaseId, '6b0957670013cdc27126');
+      expect(KatoSilentUserService.collectionId, '6b09577c0009364a4691');
     });
 
     test('SharedPreferences mock stores and detects user registration keys', () async {

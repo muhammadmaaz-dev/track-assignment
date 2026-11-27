@@ -242,39 +242,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
         actions: [
-          Padding(
-            padding: EdgeInsets.only(right: 10.w),
-            child: GestureDetector(
-              key: const Key('home_crown_button'),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                PaywallScreen.show(context);
-              },
-              child: Container(
-                padding: EdgeInsets.all(9.w),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      const Color(0xFF0A84FF).withValues(alpha: 0.24),
-                      const Color(0xFF0066FF).withValues(alpha: 0.14),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+          if (!ref.watch(proStatusProvider))
+            Padding(
+              padding: EdgeInsets.only(right: 10.w),
+              child: GestureDetector(
+                key: const Key('home_crown_button'),
+                onTap: () {
+                  HapticFeedback.lightImpact();
+                  PaywallScreen.show(context);
+                },
+                child: Container(
+                  padding: EdgeInsets.all(9.w),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        const Color(0xFF0A84FF).withValues(alpha: 0.24),
+                        const Color(0xFF0066FF).withValues(alpha: 0.14),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFF0A84FF).withValues(alpha: 0.6),
+                      width: 1,
+                    ),
                   ),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: const Color(0xFF0A84FF).withValues(alpha: 0.6),
-                    width: 1,
+                  child: Icon(
+                    Icons.workspace_premium_rounded,
+                    color: const Color(0xFF0A84FF),
+                    size: 19.sp,
                   ),
-                ),
-                child: Icon(
-                  Icons.workspace_premium_rounded,
-                  color: const Color(0xFF0A84FF),
-                  size: 19.sp,
                 ),
               ),
             ),
-          ),
           Padding(
             padding: EdgeInsets.only(right: 20.4.w),
             child: GestureDetector(

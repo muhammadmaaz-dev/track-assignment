@@ -31,5 +31,7 @@ void main() {
     expect(find.byType(OnboardingScreen), findsOneWidget);
     expect(find.text('Kato'), findsOneWidget);
     expect(find.text('Get Started'), findsOneWidget);
+    // Allow fire-and-forget Appwrite registration's internal HTTP timer to settle
+    await tester.pump(const Duration(milliseconds: 100));
   });
 }

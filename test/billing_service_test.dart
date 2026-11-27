@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:assignment_tracker/providers/billing_provider.dart';
+import 'package:assignment_tracker/screens/home_screen.dart';
 import 'package:assignment_tracker/screens/setting_screen.dart';
 import 'package:assignment_tracker/services/ad_service.dart';
 import 'package:assignment_tracker/services/billing_service.dart';
@@ -239,5 +240,51 @@ void main() {
     expect(find.text('Upgrade'), findsNothing);
     final bannerSize = tester.getSize(find.byType(AdBannerWidget));
     expect(bannerSize.height, equals(0.0));
+  });
+
+  testWidgets(
+      'Purchasing kato_premium hides HomeScreen top bar crown badge reactively',
+      (tester) async {
+    await BillingService.instance.init();
+
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: ScreenUtilInit(
+          designSize: const Size(390, 844),
+          minTextAdapt: true,
+          splitScreenMode: true,
+          builder: (context, child) => const MaterialApp(
+            home: HomeScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Before purchase: crown badge is visible
+    expect(find.byKey(const Key('home_crown_button')), findsOneWidget);
+
+    // Simulate Google Play purchase completion
+    final purchase = PurchaseDetails(
+      productID: BillingService.kProProductId,
+      verificationData: PurchaseVerificationData(
+        localVerificationData: 'local',
+        serverVerificationData: 'server',
+        source: 'google_play',
+      ),
+      transactionDate: '1700000000000',
+      status: PurchaseStatus.purchased,
+    )..pendingCompletePurchase = true;
+
+    fakeIap.controller.add([purchase]);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // After purchase: crown badge disappears
+    expect(find.byKey(const Key('home_crown_button')), findsNothing);
   });
 }

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:assignment_tracker/screens/main_screen.dart';
 import 'package:assignment_tracker/screens/onboarding_screen.dart';
 import 'package:assignment_tracker/services/ad_service.dart';
+import 'package:assignment_tracker/services/appwrite.dart';
 import 'package:assignment_tracker/services/billing_service.dart';
+import 'package:assignment_tracker/services/kato_silent_user_service.dart';
 import 'package:assignment_tracker/services/notification_helper.dart';
 import 'package:assignment_tracker/services/premium_service.dart';
 import 'package:assignment_tracker/theme/app_theme.dart';
@@ -50,6 +53,8 @@ void main() async {
     if (hasSeenOnboarding) {
       // Restore pending alarms in background on app startup (e.g. after phone reboot)
       NotificationHelper.rescheduleAllPendingTaskNotifications();
+      // Update last_active in Appwrite silently on app launch
+      unawaited(KatoSilentUserService.instance.registerKatoUserSilently(databases));
     }
   } catch (e) {
     if (kDebugMode) debugPrint('Startup preferences check error: $e');

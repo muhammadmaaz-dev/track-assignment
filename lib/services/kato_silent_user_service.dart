@@ -21,13 +21,38 @@ class KatoSilentUserService {
   static const String _legacyKey1 = 'kato_user_doc_id';
   static const String _legacyKey2 = 'appwrite_user_doc_id';
 
+  Future<void>? _inFlightRegistration;
+  String? lastError;
 
   /// Silently registers a new user or updates `last_active` for an existing user.
   ///
   /// Completely non-blocking and safe to call in fire-and-forget mode.
   /// All network operations are wrapped in try-catch blocks to guarantee zero UI interruption.
-  Future<void> registerKatoUserSilently([Databases? customDatabases]) async {
+  Future<void> registerKatoUserSilently([Databases? customDatabases]) {
+    final inFlight = _inFlightRegistration;
+    if (inFlight != null) return inFlight;
+
+    final future = _registerInternal(customDatabases).whenComplete(() {
+      _inFlightRegistration = null;
+    });
+    _inFlightRegistration = future;
+    return future;
+  }
+
+  Future<void> _registerInternal([Databases? customDatabases]) async {
+    // Skip live Appwrite network calls during Flutter widget tests unless a
+    // custom Databases mock is explicitly provided.
+    if ((customDatabases == null || identical(customDatabases, databases)) &&
+        WidgetsBinding.instance.runtimeType
+            .toString()
+            .contains('TestWidgetsFlutterBinding')) {
+      return;
+    }
+
+    final bool useTablesDb =
+        customDatabases == null || identical(customDatabases, databases);
     final targetDatabases = customDatabases ?? databases;
+    lastError = null;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -43,15 +68,26 @@ class KatoSilentUserService {
       if (existingDocId != null && existingDocId.trim().isNotEmpty) {
         existingDocId = existingDocId.trim();
         try {
-          // ignore: deprecated_member_use
-          await targetDatabases.updateDocument(
-            databaseId: databaseId,
-            collectionId: collectionId,
-            documentId: existingDocId,
-            data: {
-              'last_active': nowUtcIso,
-            },
-          );
+          if (useTablesDb) {
+            await tablesDB.updateRow(
+              databaseId: databaseId,
+              tableId: collectionId,
+              rowId: existingDocId,
+              data: {
+                'last_active': nowUtcIso,
+              },
+            );
+          } else {
+            // ignore: deprecated_member_use
+            await targetDatabases.updateDocument(
+              databaseId: databaseId,
+              collectionId: collectionId,
+              documentId: existingDocId,
+              data: {
+                'last_active': nowUtcIso,
+              },
+            );
+          }
 
           if (kDebugMode) {
             debugPrint(
@@ -62,58 +98,83 @@ class KatoSilentUserService {
         } on AppwriteException catch (e) {
           if (kDebugMode) {
             debugPrint(
-              'KatoSilentUserService: updateDocument error [${e.code}]: ${e.message}',
+              'KatoSilentUserService: updateRow/updateDocument error [${e.code}]: ${e.message}',
             );
           }
-          // If document was removed/not found on server (404), fall through to re-register
+          // If row was removed/not found on server (404), fall through to re-register
           if (e.code == 404) {
             await prefs.remove(prefKeyUserDocId);
             await prefs.remove(_legacyKey1);
             await prefs.remove(_legacyKey2);
             await prefs.remove(prefKeyIsRegistered);
           } else {
+            lastError = 'Appwrite [${e.code}]: ${e.message}';
             return;
           }
         } catch (e) {
+          lastError = '$e';
           if (kDebugMode) {
-            debugPrint('KatoSilentUserService: updateDocument error: $e');
+            debugPrint('KatoSilentUserService: update error: $e');
           }
           return;
         }
       }
 
-      // --- CASE 2: Not Registered -> Create New User Document ---
+      // --- CASE 2: Not Registered -> Create New User Row/Document ---
       // 1. Auto-generate sequential name ("user1", "user2") with fallback to "user_" + timestamp
-      final String userName = await _generateUserName(targetDatabases);
+      final String userName = await _generateUserName(
+        targetDatabases,
+        useTablesDb: useTablesDb,
+      );
 
       // 2. Auto-detect full country name (e.g. "Pakistan", "United States", NOT "PK", "US")
       final String fullCountryName = await detectFullCountryName();
 
-      // 3. Create document in Appwrite collection
-      // ignore: deprecated_member_use
-      final document = await targetDatabases.createDocument(
-        databaseId: databaseId,
-        collectionId: collectionId,
-        documentId: ID.unique(),
-        data: {
-          'name': userName,
-          'country': fullCountryName,
-          'joining_date': nowUtcIso,
-          'last_active': nowUtcIso,
-        },
-      );
+      final Map<String, dynamic> payload = {
+        'name': userName,
+        'country': fullCountryName,
+        'joining_date': nowUtcIso,
+        'last_active': nowUtcIso,
+      };
 
-      // 4. Persist registered document ID locally
-      await prefs.setString(prefKeyUserDocId, document.$id);
-      await prefs.setString(_legacyKey1, document.$id);
+      // 3. Create row in Appwrite TablesDB (or document in legacy Databases)
+      final String createdId;
+      if (useTablesDb) {
+        final row = await tablesDB.createRow(
+          databaseId: databaseId,
+          tableId: collectionId,
+          rowId: ID.unique(),
+          data: payload,
+        );
+        createdId = row.$id;
+      } else {
+        // ignore: deprecated_member_use
+        final document = await targetDatabases.createDocument(
+          databaseId: databaseId,
+          collectionId: collectionId,
+          documentId: ID.unique(),
+          data: payload,
+        );
+        createdId = document.$id;
+      }
+
+      // 4. Persist registered row ID locally
+      await prefs.setString(prefKeyUserDocId, createdId);
+      await prefs.setString(_legacyKey1, createdId);
       await prefs.setBool(prefKeyIsRegistered, true);
 
       if (kDebugMode) {
         debugPrint(
-          'KatoSilentUserService: Registered new user [ID: ${document.$id}, Name: $userName, Country: $fullCountryName]',
+          'KatoSilentUserService: Registered new user [ID: $createdId, Name: $userName, Country: $fullCountryName]',
         );
       }
+    } on AppwriteException catch (e) {
+      lastError = 'Appwrite [${e.code}]: ${e.message}';
+      if (kDebugMode) {
+        debugPrint('KatoSilentUserService: $lastError');
+      }
     } catch (e) {
+      lastError = '$e';
       if (kDebugMode) {
         debugPrint(
           'KatoSilentUserService: Silent user registration error (safe to ignore offline): $e',
@@ -123,10 +184,22 @@ class KatoSilentUserService {
   }
 
   /// Generates a sequential name like "user1", "user2", or unique "user_" + timestamp.
-  Future<String> _generateUserName(Databases targetDatabases) async {
+  Future<String> _generateUserName(
+    Databases targetDatabases, {
+    bool useTablesDb = true,
+  }) async {
     final String fallbackTimestampName =
         'user_${DateTime.now().millisecondsSinceEpoch}';
     try {
+      if (useTablesDb) {
+        final rowsList = await tablesDB.listRows(
+          databaseId: databaseId,
+          tableId: collectionId,
+          queries: [Query.limit(1)],
+        );
+        final int nextSequentialNumber = rowsList.total + 1;
+        return 'user$nextSequentialNumber';
+      }
       // Query collection count to determine sequential user number
       // ignore: deprecated_member_use
       final docsList = await targetDatabases.listDocuments(
